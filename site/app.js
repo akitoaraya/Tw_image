@@ -40,7 +40,9 @@
   const imageUrl = (item, size) => {
     try {
       const u = new URL(item.m);
-      if (u.hostname === "pbs.twimg.com" && u.pathname.startsWith("/media/") && !u.search) {
+      if (u.hostname === "pbs.twimg.com" && u.pathname.startsWith("/media/")) {
+        // 旧形式 xxx.jpg と新形式 xxx?format=jpg&name=large の両方に対応
+        if (!/\.[a-z]{3,4}$/i.test(u.pathname) && !u.searchParams.has("format")) u.searchParams.set("format", "jpg");
         u.searchParams.set("name", size);
         return u.toString();
       }

@@ -30,9 +30,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install dependencies
+        run: pip install pyarrow
       - name: Test
         run: python -m unittest discover -s scripts
-      - name: Sample image tweets from Twitter Stream Grab
+      - name: Collect image tweets from Hugging Face datasets
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python scripts/build_dataset.py --count "${{ github.event.inputs.count || '20000' }}" --out site/data
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
