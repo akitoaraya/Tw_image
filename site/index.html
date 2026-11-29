@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Tw Random Image</title>
+  <meta name="description" content="過去に世界中で投稿されたツイートの画像をランダムに表示します。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Tw Random Image</h1>
+    <p id="stats" class="stats">読み込み中…</p>
+  </header>
+
+  <main class="viewer">
+    <div id="stage" class="stage" aria-live="polite">
+      <a id="imageLink" class="image-link" target="_blank" rel="noopener noreferrer" title="元のツイートを開く">
+        <img id="image" alt="" referrerpolicy="no-referrer" decoding="async">
+      </a>
+      <div id="message" class="message">読み込み中…</div>
+    </div>
+
+    <div class="meta" id="meta" hidden>
+      <span id="metaUser" class="user"></span>
+      <span id="metaDate" class="date"></span>
+      <a id="tweetLink" class="tweet-link" target="_blank" rel="noopener noreferrer">元のツイートを開く ↗</a>
+    </div>
+
+    <nav class="controls" aria-label="画像の操作">
+      <button id="prevBtn" class="nav" type="button" title="前の画像（←）" aria-label="前の画像">←</button>
+      <button id="nextBtn" class="primary" type="button" title="次のランダム画像（Space）">次の画像</button>
+      <button id="fwdBtn" class="nav" type="button" title="進む（→）" aria-label="進む">→</button>
+    </nav>
+    <p id="position" class="position"></p>
+  </main>
+
+  <section class="history" aria-labelledby="historyTitle">
+    <div class="history-head">
+      <h2 id="historyTitle">履歴</h2>
+      <label class="toggle"><input type="checkbox" id="sensitiveToggle"> センシティブな画像も表示</label>
+      <button id="clearBtn" class="link-btn" type="button">履歴を消す</button>
+    </div>
+    <ol id="historyList" class="history-list"></ol>
+    <p id="historyEmpty" class="history-empty">まだ履歴はありません。</p>
+  </section>
+
+  <footer class="foot">
+    <p>画像はこのサイトに保存しておらず、X（Twitter）の画像サーバーから直接表示しています。著作権は各投稿者に帰属します。
+      元ツイートが削除された画像は表示されず、自動で飛ばします。</p>
+    <p>データ元: <a href="https://archive.org/details/twitterstream" target="_blank" rel="noopener">Internet Archive – Twitter Stream Grab</a>（公開ツイートの約1%サンプル）。
+      センシティブ判定は投稿時のフラグによるもので、完全ではありません。</p>
+    <p class="keys">操作: Space / Enter = 次の画像　← = 前へ　→ = 進む</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

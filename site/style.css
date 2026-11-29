@@ -1,0 +1,185 @@
+:root {
+  --bg: #f4f4f2;
+  --surface: #ffffff;
+  --stage: #e6e6e3;
+  --text: #1c1c1e;
+  --muted: #6b6b70;
+  --border: #d9d9d6;
+  --accent: #1d6fe0;
+  --accent-text: #ffffff;
+  --current: #1d6fe0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --surface: #1b1b1e;
+    --stage: #08080a;
+    --text: #ececef;
+    --muted: #9a9aa2;
+    --border: #2d2d32;
+    --accent: #4f93ff;
+    --accent-text: #0b0b0d;
+    --current: #4f93ff;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  line-height: 1.6;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 16px 32px;
+}
+
+a { color: var(--accent); }
+
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 16px 0 12px;
+}
+.top h1 { font-size: 1.15rem; margin: 0; letter-spacing: .02em; }
+.stats { margin: 0; color: var(--muted); font-size: .85rem; }
+
+.stage {
+  position: relative;
+  background: var(--stage);
+  border-radius: 12px;
+  height: min(68vh, 720px);
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.image-link { display: contents; }
+.stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.stage img[hidden] { display: none; }
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.message[hidden] { display: none; }
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 2px 0;
+  font-size: .92rem;
+}
+.meta[hidden] { display: none; }
+.meta .user { font-weight: 600; overflow-wrap: anywhere; }
+.meta .date { color: var(--muted); }
+.meta .tweet-link { margin-left: auto; font-weight: 600; text-decoration: none; }
+.meta .tweet-link:hover { text-decoration: underline; }
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .35; }
+.controls .primary {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 36px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  min-width: 180px;
+}
+.controls .primary:active { transform: translateY(1px); }
+.controls .nav {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  width: 52px;
+  font-size: 1.2rem;
+}
+.position { text-align: center; color: var(--muted); font-size: .8rem; margin: 6px 0 0; min-height: 1.3em; }
+
+.history { margin-top: 28px; }
+.history-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-bottom: 10px;
+}
+.history-head h2 { font-size: 1rem; margin: 0; }
+.toggle { font-size: .85rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.link-btn {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: .85rem;
+  text-decoration: underline;
+  padding: 0;
+}
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.history-list button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--stage);
+}
+.history-list button[aria-current="true"] { border-color: var(--current); }
+.history-list img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.history-empty { color: var(--muted); font-size: .85rem; margin: 0; }
+.history-empty[hidden] { display: none; }
+
+.foot {
+  margin-top: 36px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: .78rem;
+}
+.foot p { margin: 0 0 6px; }
+.keys { margin-top: 10px !important; }
+
+@media (max-width: 600px) {
+  .stage { height: 58vh; border-radius: 8px; }
+  .controls .primary { min-width: 0; flex: 1; padding: 12px 16px; }
+  .history-list { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+}

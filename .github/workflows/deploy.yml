@@ -1,0 +1,50 @@
+name: Build data & deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+    inputs:
+      count:
+        description: "集める画像の件数"
+        default: "20000"
+  schedule:
+    - cron: "17 3 * * 1"   # 毎週月曜に新しいサンプルを作り直す
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test
+        run: python -m unittest discover -s scripts
+      - name: Sample image tweets from Twitter Stream Grab
+        run: python scripts/build_dataset.py --count "${{ github.event.inputs.count || '20000' }}" --out site/data
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

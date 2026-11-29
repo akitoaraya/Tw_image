@@ -1,0 +1,3 @@
+# build_dataset.py が生成するデータ（Actions でデプロイ時に作る）
+site/data/
+__pycache__/
