@@ -139,7 +139,36 @@ def list_remote_archives(max_items: int, log) -> list[Archive]:
         for res in ex.map(files_of, ids):
             archives.extend(res)
     log(f"archive.org: {len(archives)} archive files, {sum(a.size for a in archives) / 1e12:.2f} TB total")
+    if not archives:
+        describe_items(ids, log)
     return archives
+
+
+def describe_items(ids: list[str], log) -> None:
+    """使えるアーカイブが見つからなかったときに、実際の中身をログに出す（原因調査用）。"""
+    from collections import Counter
+    exts: Counter = Counter()
+    private = 0
+    for n, ident in enumerate(ids):
+        try:
+            meta = http_json(ARCHIVE_METADATA.format(ident))
+        except Exception as e:  # noqa: BLE001
+            log(f"  [diag] {ident}: metadata error {e}")
+            continue
+        files = meta.get("files", [])
+        for f in files:
+            name = f.get("name", "")
+            exts[name.rsplit(".", 1)[-1].lower() if "." in name else "(none)"] += 1
+            private += bool(f.get("private"))
+        if n % max(1, len(ids) // 6) == 0:
+            keys = sorted(k for k in meta if k not in ("files", "metadata"))
+            md = meta.get("metadata", {})
+            log(f"  [diag] {ident}: keys={keys} access-restricted={md.get('access-restricted-item')} "
+                f"collection={md.get('collection')} files={len(files)}")
+            for f in sorted(files, key=lambda f: -int(f.get("size") or 0))[:8]:
+                log(f"  [diag]    {f.get('name')} size={f.get('size')} format={f.get('format')} "
+                    f"source={f.get('source')} private={f.get('private')}")
+    log(f"  [diag] extensions: {dict(exts.most_common(20))}  private files: {private}")
 
 
 def local_archive(path: str) -> Archive:
