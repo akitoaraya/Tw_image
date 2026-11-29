@@ -30,15 +30,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Iterable, Iterator, Optional
 
 USER_AGENT = "tw-image-sampler/2.0 (+static random image viewer)"
 HF = "https://huggingface.co"
-SEARCH_TERMS = ["twitter_dataset", "twitter-image", "x_dataset", "tweets images"]
+# "twitter_dataset_<時刻>" という名前のデータセット群（id, url, image_urls などの列を持つ）。
+# "x_dataset_*" 系はツイートURLやユーザー名が難読化されていて使えないので対象外。
+SEARCH_TERMS = ["twitter_dataset"]
 EXTRA_DATASETS = ["bittensor-dataset/twitter-image-dataset"]
+SKIP_DATASET_RE = re.compile(r"x_dataset", re.I)
 DATA_EXTS = (".parquet", ".jsonl", ".json", ".csv")
-MAX_FILE_BYTES = 300 << 20
+MAX_FILE_BYTES = 30 << 20
 
 STATUS_RE = re.compile(r"https?://(?:www\.|mobile\.)?(?:twitter|x)\.com/([A-Za-z0-9_]{1,15})/status(?:es)?/(\d{5,20})")
 MEDIA_RE = re.compile(r"https?://pbs\.twimg\.com/media/[A-Za-z0-9_\-]+(?:\.[a-z]{3,4})?(?:\?[A-Za-z0-9_=&\-]*)?")
@@ -50,6 +54,10 @@ TWITTER_EPOCH_MS = 1288834974657
 # --------------------------------------------------------------------------
 
 def http_get(url: str, timeout: int = 120, retries: int = 4) -> bytes:
+    return http_get_with_headers(url, timeout, retries)[0]
+
+
+def http_get_with_headers(url: str, timeout: int = 120, retries: int = 4):
     last: Exception | None = None
     for attempt in range(retries):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -58,7 +66,7 @@ def http_get(url: str, timeout: int = 120, retries: int = 4) -> bytes:
             req.add_header("Authorization", f"Bearer {token}")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
+                return r.read(), r.headers
         except urllib.error.HTTPError as e:
             if e.code in (401, 403, 404):
                 raise
@@ -81,19 +89,25 @@ def http_json(url: str):
 # --------------------------------------------------------------------------
 
 def search_datasets(terms: Iterable[str], limit: int, log) -> list[str]:
+    """検索語に合うデータセットIDを、ページをたどって最大 limit 件まで集める。"""
     ids: list[str] = []
     for term in terms:
-        q = urllib.parse.urlencode({"search": term, "limit": limit, "full": "false"})
-        try:
-            res = http_json(f"{HF}/api/datasets?{q}")
-        except Exception as e:  # noqa: BLE001
-            log(f"search '{term}' failed: {e}")
-            continue
-        found = [d["id"] for d in res if "id" in d]
-        log(f"search '{term}': {len(found)} datasets")
-        ids.extend(found)
+        url: Optional[str] = f"{HF}/api/datasets?" + urllib.parse.urlencode({"search": term, "limit": 1000})
+        found = 0
+        while url and found < limit:
+            try:
+                body, headers = http_get_with_headers(url)
+            except Exception as e:  # noqa: BLE001
+                log(f"search '{term}' failed: {e}")
+                break
+            page = [d["id"] for d in json.loads(body) if "id" in d]
+            ids.extend(page)
+            found += len(page)
+            m = re.search(r'<([^>]+)>;\s*rel="next"', headers.get("Link", "") or "")
+            url = m.group(1) if m and page else None
+        log(f"search '{term}': {found} datasets")
     ids.extend(EXTRA_DATASETS)
-    return list(dict.fromkeys(ids))
+    return [d for d in dict.fromkeys(ids) if not SKIP_DATASET_RE.search(d)]
 
 
 def data_files(ds: str) -> list[tuple[str, int]]:
@@ -249,8 +263,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--count", type=int, default=20000, help="集める画像の件数（目標）")
     ap.add_argument("--per-dataset", type=int, default=0, help="1データセットから採る上限（0 = count/15）")
-    ap.add_argument("--max-datasets", type=int, default=200, help="見に行くデータセット数の上限")
-    ap.add_argument("--search-limit", type=int, default=1000, help="検索語ごとのデータセット数の上限")
+    ap.add_argument("--max-datasets", type=int, default=6000, help="見に行くデータセット数の上限")
+    ap.add_argument("--search-limit", type=int, default=20000, help="検索語ごとのデータセット数の上限")
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--verbose", action="store_true", help="画像が無かったデータセットもログに出す")
     ap.add_argument("--shard-size", type=int, default=1000)
     ap.add_argument("--local", nargs="+", metavar="FILE", help="ネットではなく手元の parquet/jsonl/json/csv から採る")
     ap.add_argument("--seed", type=int)
@@ -290,36 +306,53 @@ def main(argv: Optional[list[str]] = None) -> int:
     else:
         candidates = search_datasets(SEARCH_TERMS, args.search_limit, log)
         rng.shuffle(candidates)
+        candidates = candidates[:args.max_datasets]
         log(f"{len(candidates)} candidate datasets")
         stats: Counter = Counter()
-        for ds in candidates[:args.max_datasets]:
-            if len(items) >= args.count:
-                break
-            try:
-                files = data_files(ds)
-            except Exception as e:  # noqa: BLE001
-                stats["list_error"] += 1
-                log(f"  {ds}: cannot list files ({e})")
-                continue
-            if not files:
-                stats["no_files"] += 1
-                continue
-            rng.shuffle(files)
-            got_ds = 0
+
+        def collect(ds: str, seed: int):
+            r = random.Random(seed)
+            files = data_files(ds)
+            r.shuffle(files)
+            got, notes = [], []
             for path, size in files[:3]:   # 1データセットにつき最大3ファイル
-                try:
-                    got, cols, rows = items_from_file(path, http_get(file_url(ds, path)), per - got_ds, rng)
-                except Exception as e:  # noqa: BLE001
-                    stats["read_error"] += 1
-                    log(f"  {ds}/{path}: read error {type(e).__name__}: {e}")
-                    continue
-                n = add(got, ds)
-                got_ds += n
-                log(f"  [{len(items)}/{args.count}] {ds}/{path} ({size / 1e6:.1f}MB) rows={rows} +{n}"
-                    + ("" if n else f"  columns={cols[:12]}"))
-                if got_ds >= per or len(items) >= args.count:
+                part, cols, rows = items_from_file(path, http_get(file_url(ds, path)), per, r)
+                got.extend(part)
+                notes.append(f"{path} rows={rows}" + ("" if part else f" columns={cols[:10]}"))
+                if len(got) >= per:
                     break
-            stats["useful" if got_ds else "no_images"] += 1
+            return got[:per], notes
+
+        with ThreadPoolExecutor(args.workers) as ex:
+            it = iter(candidates)
+            pending = {}
+            def submit_next() -> bool:
+                ds = next(it, None)
+                if ds is None:
+                    return False
+                pending[ex.submit(collect, ds, rng.getrandbits(64))] = ds
+                return True
+            for _ in range(args.workers * 2):
+                submit_next()
+            while pending:
+                done = next(as_completed(pending))
+                ds = pending.pop(done)
+                try:
+                    got, notes = done.result()
+                except Exception as e:  # noqa: BLE001
+                    stats["error"] += 1
+                    log(f"  {ds}: error {type(e).__name__}: {e}")
+                    got, notes = [], []
+                n = add(got, ds)
+                stats["useful" if n else "empty"] += 1
+                if n or args.verbose:
+                    log(f"  [{len(items)}/{args.count}] {ds} +{n}  " + "; ".join(notes))
+                if len(items) < args.count:
+                    submit_next()
+                else:
+                    for f in pending:
+                        f.cancel()
+                    break
         log(f"datasets: {dict(stats)}")
 
     items = items[:args.count]
